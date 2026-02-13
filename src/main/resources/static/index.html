@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>Transport Management</title>
+
+    <style>
+        body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 24px; }
+        h1 { margin-bottom: 8px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+        .card { border: 1px solid #ddd; border-radius: 12px; padding: 16px; }
+        label { display:block; margin: 10px 0 4px; font-weight: 600; }
+
+        input, select {
+          width: 100%;
+          padding: 10px;
+          border: 1px solid #ccc;
+          border-radius: 10px;
+          height: 42px;
+        }
+
+        button {
+          padding: 10px 16px;
+          border: 0;
+          border-radius: 10px;
+          cursor: pointer;
+          height: 42px;
+        }
+
+        button.primary { background: #111; color: #fff; }
+        button.gray { background: #eee; }
+        button.danger { background: #c62828; color: #fff; }
+
+        .row { display:flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+
+        pre { background: #0b1020; color: #e6e6e6; padding: 12px; border-radius: 12px; overflow:auto; }
+
+        table { width:100%; border-collapse: collapse; }
+        th, td { border-bottom: 1px solid #eee; padding: 8px; text-align:left; }
+        th { user-select:none; }
+
+        .muted { color: #666; font-size: 14px; }
+        .ok { color: #2e7d32; }
+        .err { color: #c62828; }
+
+
+        .filters-row{
+          display:flex;
+          gap:12px;
+          flex-wrap:wrap;
+          align-items:flex-end;
+          margin-top:12px;
+        }
+
+        .filters-row .field{
+          flex:1;
+          min-width:260px;
+        }
+
+        .filters-row .actions{
+          flex:0 0 auto;
+        }
+    </style>
+</head>
+
+<body>
+
+<h1>Transport Management</h1>
+<div class="muted">GET /api/transports</div>
+
+<div style="margin:14px 0" class="row">
+    <button class="primary" id="btnLoad">Обновить список</button>
+    <button class="gray" id="btnClear">Очистить вывод</button>
+    <div id="status" class="muted"></div>
+</div>
+
+<div class="grid">
+    <div class="card">
+
+        <h2>Список транспорта</h2>
+
+        <!-- ===== ФИЛЬТРЫ ===== -->
+        <div class="filters-row">
+            <div class="field">
+                <label>Фильтр по model</label>
+                <input id="filterModel" placeholder="например: Mazda">
+            </div>
+
+            <div class="field">
+                <label>Тип</label>
+                <select id="filterType">
+                    <option value="all">Все</option>
+                    <option value="bus">Bus (true)</option>
+                    <option value="taxi">Taxi (false)</option>
+                </select>
+            </div>
+
+            <div class="actions">
+                <button class="primary" id="btnApplyFilters">Применить</button>
+            </div>
+
+            <div class="actions">
+                <button class="gray" id="btnResetFilters">Сброс</button>
+            </div>
+        </div>
+
+        <div style="margin-top:12px; overflow:auto;">
+            <table>
+                <thead>
+                <tr>
+                    <th id="thId" style="cursor:pointer;">
+                        ID <span id="arrowId" class="muted">⇅</span>
+                    </th>
+                    <th id="thBus" style="cursor:pointer;">
+                        busTaxi <span id="arrowBus" class="muted">⇅</span>
+                    </th>
+                    <th id="thModel" style="cursor:pointer;">
+                        model <span id="arrowModel" class="muted">⇅</span>
+                    </th>
+                </tr>
+                </thead>
+                <tbody id="tbody">
+                <tr><td colspan="3" class="muted">Нажми "Обновить список"</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+
+    <div class="card">
+        <h2>CRUD</h2>
+
+        <label>ID</label>
+        <input id="updateId" type="number">
+
+        <label>Тип</label>
+        <select id="updateType">
+            <option value="true">Bus</option>
+            <option value="false">Taxi</option>
+        </select>
+
+        <label>Model</label>
+        <input id="updateModel">
+
+        <div class="row" style="margin-top:12px;">
+            <button class="primary" id="btnCreate">Создать</button>
+            <button class="primary" id="btnUpdate">Обновить</button>
+            <button class="danger" id="btnDelete">Удалить</button>
+        </div>
+
+    </div>
+</div>
+
+<h2 style="margin-top:20px;">Ответ сервера</h2>
+<pre id="out">{}</pre>
+
+<script>
+    const $ = id => document.getElementById(id);
+
+    function setStatus(text, kind="muted"){
+      $("status").className = kind;
+      $("status").textContent = text;
+    }
+
+    function show(obj){
+      $("out").textContent = typeof obj === "string"
+        ? obj
+        : JSON.stringify(obj, null, 2);
+    }
+
+    async function request(url, options={}){
+      try{
+        setStatus(`Запрос: ${options.method || "GET"} ${url}`);
+        const res = await fetch(url,{
+          headers:{ "Content-Type":"application/json" },
+          ...options
+        });
+
+        const text = await res.text();
+        let data = text;
+        try{ data = text ? JSON.parse(text) : null }catch{}
+
+        if(!res.ok){
+          setStatus(`Ошибка ${res.status}`, "err");
+          show(data);
+          return null;
+        }
+
+        setStatus(`OK ${res.status}`, "ok");
+        show(data);
+        return data;
+      }catch(e){
+        setStatus("Ошибка запроса","err");
+        return null;
+      }
+    }
+
+    function renderTable(items){
+      const tbody = $("tbody");
+      tbody.innerHTML = "";
+
+      if(!items || items.length===0){
+        tbody.innerHTML = `<tr><td colspan="3" class="muted">Пусто</td></tr>`;
+        return;
+      }
+
+      for(const t of items){
+        tbody.innerHTML += `
+          <tr>
+            <td>${t.id}</td>
+            <td>${t.busTaxi}</td>
+            <td>${t.model}</td>
+          </tr>
+        `;
+      }
+    }
+
+    /* ===== SORT + FILTER ===== */
+    let currentSort="id";
+    let currentDir="asc";
+    let filterModel="";
+    let filterType="all";
+
+    function updateArrows(){
+      $("arrowId").textContent="⇅";
+      $("arrowBus").textContent="⇅";
+      $("arrowModel").textContent="⇅";
+
+      const arrow=currentDir==="asc"?"↑":"↓";
+
+      if(currentSort==="id") $("arrowId").textContent=arrow;
+      if(currentSort==="bustaxi") $("arrowBus").textContent=arrow;
+      if(currentSort==="model") $("arrowModel").textContent=arrow;
+    }
+
+    async function loadAll(sort=currentSort, dir=currentDir){
+      currentSort=sort;
+      currentDir=dir;
+
+      const params=new URLSearchParams();
+      params.set("sort",sort);
+      params.set("dir",dir);
+
+      if(filterModel) params.set("model",filterModel);
+      if(filterType!=="all") params.set("type",filterType);
+
+      const data=await request(`/api/transports?${params}`);
+      if(Array.isArray(data)) renderTable(data);
+
+      updateArrows();
+    }
+
+    function toggleSort(field){
+      if(currentSort===field){
+        currentDir=currentDir==="asc"?"desc":"asc";
+      }else{
+        currentSort=field;
+        currentDir="asc";
+      }
+      loadAll(currentSort,currentDir);
+    }
+
+    $("thId").onclick=()=>toggleSort("id");
+    $("thBus").onclick=()=>toggleSort("bustaxi");
+    $("thModel").onclick=()=>toggleSort("model");
+
+    $("btnApplyFilters").onclick=()=>{
+      filterModel=$("filterModel").value;
+      filterType=$("filterType").value;
+      loadAll();
+    };
+
+    $("btnResetFilters").onclick=()=>{
+      filterModel="";
+      filterType="all";
+      $("filterModel").value="";
+      $("filterType").value="all";
+      loadAll("id","asc");
+    };
+
+    $("btnLoad").onclick=()=>loadAll();
+    $("btnClear").onclick=()=>show("{}");
+
+    $("btnCreate").onclick=async()=>{
+      const busTaxi=$("updateType").value==="true";
+      const model=$("updateModel").value;
+
+      const data=await request("/api/transports",{
+        method:"POST",
+        body:JSON.stringify({busTaxi,model})
+      });
+
+      if(data) loadAll();
+    };
+
+    $("btnUpdate").onclick=async()=>{
+      const id=$("updateId").value;
+      const busTaxi=$("updateType").value==="true";
+      const model=$("updateModel").value;
+
+      const data=await request(`/api/transports/${id}`,{
+        method:"PUT",
+        body:JSON.stringify({busTaxi,model})
+      });
+
+      if(data) loadAll();
+    };
+
+    $("btnDelete").onclick=async()=>{
+      const id=$("updateId").value;
+      await request(`/api/transports/${id}`,{method:"DELETE"});
+      loadAll();
+    };
+
+    loadAll();
+</script>
+</body>
+</html>
