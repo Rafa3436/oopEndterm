@@ -18,9 +18,17 @@ public class TransportGetController {
     }
 
     @GetMapping
-    public List<Transport> getAll() {
-        return repo.findAll();
+    public List<Transport> getAll(
+            @RequestParam(required = false) String model,
+            @RequestParam(defaultValue = "all") String type,
+            @RequestParam(defaultValue = "id") String sort,
+            @RequestParam(defaultValue = "asc") String dir
+    ) {
+        return repo.findAllFiltered(model, type, sort, dir);
     }
+
+
+
 
     @GetMapping("/{id}")
     public ResponseEntity<Transport> getById(@PathVariable long id) {
